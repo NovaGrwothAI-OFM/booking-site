@@ -1,0 +1,99 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Service {
+  id           String   @id @default(cuid())
+  name         String
+  description  String   @default("")
+  pricePence   Int?     // null = "Request a quote"
+  durationMins Int      @default(120)
+  isWrap       Boolean  @default(false)
+  active       Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+}
+
+model Settings {
+  id               Int     @id @default(1)
+  businessName     String  @default("Your Detailing Co.")
+  // { "1": {"open":"08:00","close":"17:00"}, ... "7": null }  (1 = Monday, 7 = Sunday)
+  workingHours     Json
+  slotIntervalMins Int     @default(30)
+  minNoticeHours   Int     @default(24)
+  maxAdvanceDays   Int     @default(90)
+  bufferMins       Int     @default(0)
+}
+
+model BlockedTime {
+  id        String   @id @default(cuid())
+  start     DateTime
+  end       DateTime
+  reason    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([start, end])
+}
+
+enum BookingKind {
+  BOOKING
+  QUOTE
+}
+
+enum BookingStatus {
+  CONFIRMED      // in the diary
+  PENDING        // quote request waiting for review
+  QUOTED         // quote sent, waiting for customer to accept
+  CANCELLED
+  DECLINED
+  COMPLETED
+}
+
+model Booking {
+  id             String        @id @default(cuid())
+  ref            String        @unique
+  token          String        @unique // secret used for customer + photo links
+  kind           BookingKind
+  status         BookingStatus
+  customerName   String
+  email          String
+  phone          String
+  vehicleMake    String
+  vehicleModel   String
+  vehicleYear    String
+  vehicleManual  Boolean       @default(false)
+  vehicleReg     String        @default("")
+  services       Json          // snapshot: [{id,name,pricePence,durationMins,isWrap}]
+  wrapColour     String        @default("")
+  wrapFinish     String        @default("")
+  wrapParts      String[]      @default([])
+  notes          String        @default("")
+  start          DateTime?     // in the diary (CONFIRMED) or preferred (PENDING/QUOTED)
+  end            DateTime?
+  durationMins   Int
+  pricePence     Int?          // fixed total, or quote amount once quoted
+  quoteMessage   String        @default("")
+  adminNotes     String        @default("")
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  photos         Photo[]
+
+  @@index([status, start])
+}
+
+model Photo {
+  id          String   @id @default(cuid())
+  bookingId   String
+  booking     Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  storageKey  String
+  filename    String
+  contentType String
+  label       String   @default("")
+  createdAt   DateTime @default(now())
+}
